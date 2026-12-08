@@ -1,0 +1,4 @@
+services:
+  gateway:
+    volumes:
+      - ./docker/Caddyfile.private:/etc/caddy/Caddyfile:ro

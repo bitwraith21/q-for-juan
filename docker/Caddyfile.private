@@ -1,0 +1,11 @@
+{$SITE_ADDRESS} {
+    tls internal
+    handle /app/* {
+        reverse_proxy reverb:8080
+    }
+    handle {
+        root * /app/public
+        php_fastcgi app:9000
+        file_server
+    }
+}

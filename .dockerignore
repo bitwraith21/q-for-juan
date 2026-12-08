@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+vendor
+node_modules
+public/build
+storage/logs/*
+storage/framework/*
+storage/inertia-devtools/
+storage/app/commercials/*
+bootstrap/cache/*.php

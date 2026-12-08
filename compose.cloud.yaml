@@ -1,0 +1,19 @@
+x-rds-ca: &rds-ca
+  type: bind
+  source: ${RDS_CA_FILE:?Set a path to the RDS CA bundle}
+  target: /etc/ssl/rds-ca.pem
+  read_only: true
+
+services:
+  app:
+    volumes: [*rds-ca]
+  worker:
+    volumes: [*rds-ca]
+  scheduler:
+    volumes: [*rds-ca]
+  recovery-worker:
+    image: qforjuan-cloud-worker:local
+    build:
+      target: cloud-worker
+    volumes:
+      - *rds-ca

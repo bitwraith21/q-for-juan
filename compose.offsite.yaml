@@ -1,0 +1,10 @@
+services:
+  db:
+    # PostgreSQL archives WAL to every configured repository.
+    environment:
+      PGBACKREST_REPO2_TYPE: s3
+  recovery-agent:
+    # The second repository uses HTTPS to reach an encrypted off-site bucket.
+    network_mode: bridge
+    environment:
+      PGBACKREST_REPO2_TYPE: s3

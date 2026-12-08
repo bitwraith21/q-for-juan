@@ -1,0 +1,109 @@
+x-app: &app
+  image: qforjuan-app:local
+  build:
+    context: .
+    dockerfile: docker/app.Dockerfile
+    target: runtime
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    redis:
+      condition: service_healthy
+
+x-backup-env: &backup-env
+  POSTGRES_USER: ${DB_USERNAME:-queue}
+  POSTGRES_DB: ${DB_DATABASE:-queue}
+  PGBACKREST_PG1_USER: ${DB_USERNAME:-queue}
+  PGBACKREST_REPO1_RETENTION_FULL: ${BACKUP_RETENTION_FULL:-7}
+
+services:
+  app:
+    <<: *app
+    volumes: [tv-media:/app/storage/app/commercials]
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+      target: gateway
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${SITE_BIND:-127.0.0.1:8077}:80"
+      - "${TLS_BIND:-127.0.0.1:8447}:443"
+    volumes: [tls-data:/data, tls-config:/config]
+    restart: unless-stopped
+    depends_on: [app, reverb]
+  reverb:
+    <<: *app
+    command: [php, artisan, "reverb:start", "--host=0.0.0.0", "--port=8080"]
+  worker:
+    <<: *app
+    command: [php, artisan, "queue:work", "--queue=default", "--tries=3", "--timeout=60"]
+  recovery-worker:
+    <<: *app
+    command: [php, artisan, "queue:work", "--queue=recovery", "--timeout=7200", "--tries=1"]
+    volumes: [recovery-control:/recovery-control]
+  scheduler:
+    <<: *app
+    command: [php, artisan, "schedule:work"]
+  db:
+    profiles: [selfhost]
+    image: qforjuan-db:local
+    build:
+      context: .
+      dockerfile: docker/postgres.Dockerfile
+    env_file: [.env]
+    environment:
+      <<: *backup-env
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=queue archive-push %p
+      - -c
+      - archive_timeout=60
+    volumes: [pg-data:/var/lib/postgresql/data, pg-socket:/var/run/postgresql, pg-backup:/backup]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 4s
+      timeout: 3s
+      retries: 25
+    restart: unless-stopped
+  recovery-agent:
+    profiles: [selfhost]
+    image: qforjuan-db:local
+    build:
+      context: .
+      dockerfile: docker/postgres.Dockerfile
+    env_file: [.env]
+    environment: *backup-env
+    command: [agent]
+    network_mode: none
+    volumes: [pg-data:/var/lib/postgresql/data:ro, pg-socket:/var/run/postgresql, pg-backup:/backup, pg-test:/restore, recovery-control:/recovery-control]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  tls-data:
+  tls-config:
+  pg-data:
+  pg-socket:
+  pg-backup:
+  pg-test:
+  recovery-control:
+  redis-data:
+  tv-media:

@@ -1,0 +1,10 @@
+{$SITE_ADDRESS::80} {
+    handle /app/* {
+        reverse_proxy reverb:8080
+    }
+    handle {
+        root * /app/public
+        php_fastcgi app:9000
+        file_server
+    }
+}
